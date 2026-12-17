@@ -40,6 +40,13 @@ object BackupEngine {
         }
     }
 
+    /** Бекап, побайтово равный текущему [settings]; из совпадающих — самый свежий (список newest-first). null = совпадения нет. */
+    // ponytail: побайтовое сравнение — различия только в форматировании JSON считаются несовпадением; семантическое сравнение через parseJson, если понадобится
+    fun matchingBackup(settings: Path, backups: List<Path>): Path? {
+        val cur = hashFile(settings) ?: return null
+        return backups.firstOrNull { hashFile(it) == cur }
+    }
+
     fun restore(backup: Path, target: Path) {
         Files.copy(backup, target, StandardCopyOption.REPLACE_EXISTING)
     }

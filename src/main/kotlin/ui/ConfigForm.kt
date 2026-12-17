@@ -4,15 +4,13 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.TextStyle
@@ -20,26 +18,33 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.PopupProperties
 import androidx.compose.ui.unit.sp
-import app.JsonNode
-import app.SettingsCatalog
-import app.removeValue
-import app.setValue
-import app.valueAt
+import app.*
 
 enum class EditorMode { JSON, FORM }
 
-enum class FieldKind { SWITCH, TEXT, ENUM, STRING_LIST, MAP }
+enum class FieldKind { SWITCH, TEXT, MODEL, ENUM, STRING_LIST, MAP }
 
 data class FormField(val path: List<String>, val label: String, val kind: FieldKind, val enumSource: List<String>? = null)
 
 /** Секретные значения env: маскируются, показываются по кнопке. Расширение — новая строка. */
 internal fun isSecretEnvKey(name: String): Boolean = name == "ANTHROPIC_AUTH_TOKEN"
 
+/** Варианты поля «Модель»: пары «сырое значение env-ключа → уровень» из редактируемого конфига, порядок opus→sonnet→haiku. */
+internal fun modelOptions(tree: JsonNode.Obj): List<Pair<String, String>> =
+    listOf(
+        "opus" to "ANTHROPIC_DEFAULT_OPUS_MODEL",
+        "sonnet" to "ANTHROPIC_DEFAULT_SONNET_MODEL",
+        "haiku" to "ANTHROPIC_DEFAULT_HAIKU_MODEL",
+    ).mapNotNull { (level, key) ->
+        ((valueAt(tree, listOf("env", key)) as? JsonNode.Str)?.value)?.takeIf { it.isNotEmpty() }?.let { it to level }
+    }
+
 /** Набор полей UI-режима v1; расширение — новая строка здесь, код формы не меняется. Порядок = порядок в UI. */
 val formFields: List<FormField> = listOf(
     FormField(listOf("env"), "Переменные окружения", FieldKind.MAP),
-    FormField(listOf("model"), "Модель", FieldKind.TEXT),
+    FormField(listOf("model"), "Модель", FieldKind.MODEL),
     FormField(listOf("effortLevel"), "Уровень усилий", FieldKind.ENUM, SettingsCatalog.top["effortLevel"]?.enumValues),
     FormField(listOf("permissions", "defaultMode"), "Режим разрешений", FieldKind.ENUM, SettingsCatalog.defaultModeValues),
     FormField(listOf("permissions", "allow"), "Разрешения: всегда разрешать", FieldKind.STRING_LIST),
@@ -128,6 +133,50 @@ private fun Field(field: FormField, tree: JsonNode.Obj, onChange: (JsonNode.Obj)
                     textStyle = fieldTextStyle,
                     modifier = Modifier.fillMaxWidth(),
                 )
+            }
+            FieldKind.MODEL -> {
+                // поле остаётся редактируемым текстом; список — из env этого же конфига, подпись уровня в скобках,
+                // в «model» пишется только сырое значение
+                val value = (valueAt(tree, field.path) as? JsonNode.Str)?.value ?: ""
+                val options = modelOptions(tree)
+                var expanded by remember { mutableStateOf(false) }
+                Box {
+                    OutlinedTextField(
+                        value = value,
+                        onValueChange = { onChange(setValue(tree, field.path, JsonNode.Str(it, -1, it.length + 2))) },
+                        singleLine = true,
+                        textStyle = fieldTextStyle,
+                        trailingIcon = if (options.isNotEmpty()) {
+                            {
+                                Text(
+                                    if (expanded) "▴" else "▾",
+                                    color = Theme.textDim, fontSize = 13.sp,
+                                    modifier = Modifier.hoverClick(Theme.chipShape) { expanded = !expanded }
+                                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                                )
+                            }
+                        } else null,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    // ponytail: focusable=false — focusable-popup (дефолт Desktop) внутри DialogWindow рисует пустое меню;
+                    // containerColor задан явно — popup-окно может не унаследовать тему приложения (дефолт светлый → белый текст на белом)
+                    DropdownMenu(
+                        expanded = expanded,
+                        onDismissRequest = { expanded = false },
+                        properties = PopupProperties(focusable = false),
+                        containerColor = Theme.card,
+                    ) {
+                        options.forEach { (raw, level) ->
+                            DropdownMenuItem(
+                                text = { Text("$raw ($level)", color = Theme.text, fontSize = 13.sp) },
+                                onClick = {
+                                    onChange(setValue(tree, field.path, JsonNode.Str(raw, -1, raw.length + 2)))
+                                    expanded = false
+                                },
+                            )
+                        }
+                    }
+                }
             }
             FieldKind.ENUM -> {
                 val current = (valueAt(tree, field.path) as? JsonNode.Str)?.value

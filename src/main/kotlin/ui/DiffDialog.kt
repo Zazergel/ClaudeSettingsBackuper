@@ -16,11 +16,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.DialogWindow
 import androidx.compose.ui.window.rememberDialogState
-import app.BackupEngine
-import app.DiffRow
-import app.Project
-import app.lineDiff
-import app.readShadow
+import app.*
 import java.nio.file.Files
 
 private val REMOVED_BG = Theme.danger.copy(alpha = 0.18f)

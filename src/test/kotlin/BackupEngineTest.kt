@@ -5,6 +5,7 @@ import java.time.ZoneId
 import java.time.ZonedDateTime
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
 import org.junit.jupiter.api.io.TempDir
 
 class BackupEngineTest {
@@ -71,6 +72,26 @@ class BackupEngineTest {
             BackupEngine.listBackups(settings)
                 .map { it.fileName.toString().removePrefix("settings.json.backup-") }
         )
+    }
+
+    @Test
+    fun matchingBackupFindsNewestIdenticalBackup() {
+        Files.writeString(settings, "v1")
+        BackupEngine.backup(settings, ZonedDateTime.of(2026, 10, 15, 11, 0, 0, 0, ZoneId.of("UTC")))
+        Files.writeString(settings, "v2") // этот бекап не совпадёт с текущим
+        BackupEngine.backup(settings, ZonedDateTime.of(2026, 10, 15, 12, 0, 0, 0, ZoneId.of("UTC")))
+        Files.writeString(settings, "v1")
+        val newest = BackupEngine.backup(settings, ZonedDateTime.of(2026, 10, 15, 13, 0, 0, 0, ZoneId.of("UTC")))
+        // текущий v1 совпадает с бекапами 11:00 и 13:00 — берём самый свежий
+        assertEquals(newest, BackupEngine.matchingBackup(settings, BackupEngine.listBackups(settings)))
+    }
+
+    @Test
+    fun matchingBackupIsNullWhenNoBackupMatches() {
+        Files.writeString(settings, "v1")
+        BackupEngine.backup(settings, ZonedDateTime.of(2026, 10, 15, 11, 0, 0, 0, ZoneId.of("UTC")))
+        Files.writeString(settings, "v2")
+        assertNull(BackupEngine.matchingBackup(settings, BackupEngine.listBackups(settings)))
     }
 
     @Test
