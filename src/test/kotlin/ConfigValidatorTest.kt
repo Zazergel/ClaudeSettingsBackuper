@@ -55,7 +55,14 @@ class ConfigValidatorTest {
     fun userScopedKeyWarnsAboutProjectFile() {
         val w = warnings("""{"askUserQuestionTimeout": "60s"}""")
         assertEquals(1, w.size)
-        assertTrue("не действует в проектных" in w[0].message)
+        assertTrue("перенесите в ~/.claude/settings.json" in w[0].message)
+    }
+
+    @Test
+    fun userLocalOrManagedKeyOffersLocalFile() {
+        val w = warnings("""{"skipDangerousModePermissionPrompt": true}""")
+        assertEquals(1, w.size)
+        assertTrue("settings.local.json" in w[0].message && "перенесите" in w[0].message)
     }
 
     @Test
@@ -131,7 +138,7 @@ class ConfigValidatorTest {
     fun defaultModeBypassWarnsAboutUserManagedOnly() {
         val w = warnings("""{"permissions": {"defaultMode": "bypassPermissions"}}""")
         assertEquals(1, w.size)
-        assertTrue("user/managed" in w[0].message)
+        assertTrue("задайте в ~/.claude/settings.json" in w[0].message)
     }
 
     @Test

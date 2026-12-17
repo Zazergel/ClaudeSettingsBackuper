@@ -15,7 +15,7 @@ fun validateConfig(text: String): List<Diagnostic> {
 
     val root = parsed.root ?: return parsed.errors // ok=true ⇒ root не null; защита от нарушения инварианта
     if (root !is JsonNode.Obj) {
-        return listOf(Diagnostic(Severity.WARNING, root.offset, root.length, "Конфиг должен быть JSON-объектом"))
+        return listOf(Diagnostic(Severity.WARNING, root.offset, root.length, "Верхний уровень должен быть JSON-объектом — оберните содержимое в фигурные скобки"))
     }
 
     val out = mutableListOf<Diagnostic>()
@@ -27,36 +27,37 @@ fun validateConfig(text: String): List<Diagnostic> {
         val name = keyNode.value
         val def = SettingsCatalog.top[name]
         if (def == null) {
-            warn(keyNode, "Неизвестный ключ \"$name\" (отсутствует в документации Claude Code)")
+            warn(keyNode, "Неизвестный ключ \"$name\" — проверьте написание или удалите (нет в документации Claude Code)")
             continue
         }
         def.deprecatedFor?.let {
-            warn(keyNode, "Ключ \"$name\" устарел — используйте \"$it\"")
+            warn(keyNode, "Ключ \"$name\" устарел — замените на \"$it\"")
         }
         when (def.scope) {
-            KeyScope.MANAGED_ONLY -> warn(keyNode, "Ключ \"$name\" действует только в managed-settings.json — здесь игнорируется")
-            KeyScope.GLOBAL_CONFIG -> warn(keyNode, "Ключ \"$name\" живёт в ~/.claude.json — в settings.json игнорируется")
-            KeyScope.USER_OR_MANAGED, KeyScope.USER_ONLY -> warn(keyNode, "Ключ \"$name\" не действует в проектных настройках (только пользовательский/managed файл)")
+            KeyScope.MANAGED_ONLY -> warn(keyNode, "Ключ \"$name\" игнорируется: действует только в managed-settings.json администратора — удалите его из проекта")
+            KeyScope.GLOBAL_CONFIG -> warn(keyNode, "Ключ \"$name\" игнорируется: настраивается в ~/.claude.json — удалите его из проекта")
+            KeyScope.USER_OR_MANAGED -> warn(keyNode, "Ключ \"$name\" игнорируется в проектном файле — перенесите в ~/.claude/settings.json или удалите")
+            KeyScope.USER_LOCAL_OR_MANAGED -> warn(keyNode, "Ключ \"$name\" игнорируется в общем проектном файле — перенесите в ~/.claude/settings.json или .claude/settings.local.json")
             KeyScope.ANY -> {}
         }
         typeMismatch(def, value)?.let { warn(value, it) }
         if (def.enumValues != null && value is JsonNode.Str && value.value !in def.enumValues) {
-            warn(value, "Ключ \"$name\": недопустимое значение \"${value.value}\" (допустимо: ${def.enumValues.joinToString(", ")})")
+            warn(value, "Ключ \"$name\": недопустимое значение \"${value.value}\" — выберите из: ${def.enumValues.joinToString(", ")}")
         }
 
         val allowedNested = SettingsCatalog.strictObjects[name]
         if (value is JsonNode.Obj && allowedNested != null) {
             for ((nestedKey, nestedValue) in value.entries) {
                 if (nestedKey.value !in allowedNested) {
-                    warn(nestedKey, "Неизвестный параметр \"${nestedKey.value}\" в \"$name\"")
+                    warn(nestedKey, "Неизвестный параметр \"${nestedKey.value}\" в \"$name\" — проверьте написание или удалите")
                 }
                 if (name == "permissions" && nestedKey.value == "defaultMode" && nestedValue is JsonNode.Str) {
                     val v = nestedValue.value
                     when {
                         v !in SettingsCatalog.defaultModeValues ->
-                            warn(nestedValue, "defaultMode: недопустимое значение \"$v\" (допустимо: ${SettingsCatalog.defaultModeValues.joinToString(", ")})")
+                            warn(nestedValue, "defaultMode: недопустимое значение \"$v\" — выберите из: ${SettingsCatalog.defaultModeValues.joinToString(", ")}")
                         v == "auto" || v == "bypassPermissions" ->
-                            warn(nestedValue, "defaultMode \"$v\" действует только из user/managed файлов")
+                            warn(nestedValue, "defaultMode \"$v\" из проектного файла игнорируется — задайте в ~/.claude/settings.json или удалите")
                     }
                 }
             }
@@ -64,8 +65,8 @@ fun validateConfig(text: String): List<Diagnostic> {
 
         if (name == "env" && value is JsonNode.Obj) {
             for ((envKey, envValue) in value.entries) {
-                if (!ENV_NAME.matches(envKey.value)) warn(envKey, "Имя переменной окружения \"${envKey.value}\" недопустимо")
-                if (envValue !is JsonNode.Str) warn(envValue, "Значение env должно быть строкой")
+                if (!ENV_NAME.matches(envKey.value)) warn(envKey, "Имя переменной окружения \"${envKey.value}\" недопустимо — используйте буквы, цифры и «_», не начиная с цифры")
+                if (envValue !is JsonNode.Str) warn(envValue, "Значение env \"${envKey.value}\" должно быть строкой — возьмите в кавычки")
             }
         }
     }
@@ -81,5 +82,5 @@ private fun typeMismatch(def: KeyDef, value: JsonNode): String? {
         ValType.STRING_LIST -> value is JsonNode.Arr && value.items.all { it is JsonNode.Str }
         ValType.ANY -> true
     }
-    return if (ok) null else "Ключ \"${def.name}\": ожидался тип ${def.type}"
+    return if (ok) null else "Ключ \"${def.name}\": ожидался тип ${def.type} — исправьте значение"
 }

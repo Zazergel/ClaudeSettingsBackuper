@@ -97,7 +97,7 @@ private class Parser(private val text: String) {
             if (peek() != '"') throw ParseError(pos, 1, "Ожидается ключ-строка в объекте")
             val key = str()
             if (entries.any { it.first.value == key.value }) {
-                throw ParseError(key.offset, key.length, "Дубликат ключа \"${key.value}\"")
+                throw ParseError(key.offset, key.length, "Дубликат ключа \"${key.value}\" — оставьте одно значение")
             }
             skipWs()
             if (peek() != ':') throw ParseError(pos, 1, "Ожидается ':' после ключа")

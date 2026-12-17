@@ -25,14 +25,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.DialogWindow
 import androidx.compose.ui.window.rememberDialogState
-import app.Diagnostic
-import app.JsonNode
-import app.Prefs
-import app.Project
-import app.Severity
-import app.parseJson
-import app.validateConfig
-import app.writeJson
+import app.*
 import java.nio.file.Files
 import java.nio.file.Path
 import java.time.LocalDateTime
@@ -224,6 +217,7 @@ fun DetailsPanel(
     project: Project?,
     current: CurrentInfo?,
     backups: List<Path>,
+    activeBackup: Path?,
     selectedBackup: Path?,
     onBackup: (String) -> Unit,
     onSelectBackup: (Path?) -> Unit,
@@ -283,9 +277,12 @@ fun DetailsPanel(
                 Spacer(Modifier.height(6.dp))
                 if (backups.isEmpty()) {
                     Text("Бекапов пока нет", color = Theme.textDim, fontSize = 13.sp)
+                } else if (activeBackup == null && current?.exists == true) {
+                    Text("Текущий конфиг не совпадает ни с одним бекапом", color = Theme.warn, fontSize = 13.sp)
                 }
                 backups.forEach { backup ->
                     val isSelected = backup == selectedBackup
+                    val isActive = backup == activeBackup
                     Row(
                         Modifier
                             .fillMaxWidth()
@@ -303,6 +300,10 @@ fun DetailsPanel(
                             fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f),
                         )
+                        if (isActive) {
+                            Text("✓ выбран", color = Theme.ok, fontSize = 11.sp)
+                            Spacer(Modifier.width(6.dp))
+                        }
                         if (isSelected) {
                             GradientButton("Восстановить", onClick = onRestore)
                             Spacer(Modifier.width(6.dp))
@@ -628,7 +629,7 @@ fun AboutDialog(onClose: () -> Unit) {
                         color = Theme.textDim, fontSize = 13.sp,
                     )
                     Spacer(Modifier.height(4.dp))
-                    Text("Версия 0.3.0", color = Theme.textDim, fontSize = 12.sp)
+                    Text("Версия 0.4.0", color = Theme.textDim, fontSize = 12.sp)
                     Spacer(Modifier.height(16.dp))
                     GradientButton("OK", onClick = onClose)
                 }

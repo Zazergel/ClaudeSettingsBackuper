@@ -10,7 +10,7 @@ package app
 
 enum class ValType { BOOLEAN, STRING, NUMBER, STRING_LIST, OBJECT, ANY }
 
-enum class KeyScope { ANY, USER_OR_MANAGED, USER_ONLY, MANAGED_ONLY, GLOBAL_CONFIG }
+enum class KeyScope { ANY, USER_OR_MANAGED, USER_LOCAL_OR_MANAGED, MANAGED_ONLY, GLOBAL_CONFIG }
 
 data class KeyDef(
     val name: String,
@@ -61,8 +61,8 @@ object SettingsCatalog {
         k("disableAutoMode", ValType.STRING, enum = listOf("disable")),
         k("permissions", ValType.OBJECT),
         k("skipAutoPermissionPrompt", scope = KeyScope.USER_OR_MANAGED),
-        k("skipDangerousModePermissionPrompt", scope = KeyScope.USER_OR_MANAGED),
-        k("useAutoModeDuringPlan", scope = KeyScope.USER_OR_MANAGED),
+        k("skipDangerousModePermissionPrompt", scope = KeyScope.USER_LOCAL_OR_MANAGED),
+        k("useAutoModeDuringPlan", scope = KeyScope.USER_LOCAL_OR_MANAGED),
         // Песочница
         k("sandbox", ValType.OBJECT),
         // Память и контекст

@@ -2,12 +2,10 @@ package app
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
-import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
@@ -31,6 +29,7 @@ fun main() = application {
     val hidden = remember { mutableStateListOf<Path>() }
     var selected by remember { mutableStateOf<Project?>(null) }
     var selectedBackup by remember { mutableStateOf<Path?>(null) }
+    var activeBackup by remember { mutableStateOf<Path?>(null) }
     var current by remember { mutableStateOf<CurrentInfo?>(null) }
     var scanning by remember { mutableStateOf(false) }
     var showAbout by remember { mutableStateOf(false) }
@@ -46,6 +45,7 @@ fun main() = application {
         selected = p
         selectedBackup = null
         backups.clear()
+        activeBackup = null
         if (p == null) {
             current = null
             return
@@ -61,8 +61,12 @@ fun main() = application {
         }.getOrDefault(CurrentInfo(false, 0, LocalDateTime.now()))
         scope.launch(Dispatchers.IO) {
             val list = runCatching { BackupEngine.listBackups(p.settings) }.getOrDefault(emptyList())
+            val match = runCatching { BackupEngine.matchingBackup(p.settings, list) }.getOrNull()
             // Compose snapshot state is thread-safe; IO thread may write it directly.
-            if (selected == p) backups.addAll(list)
+            if (selected == p) {
+                backups.addAll(list)
+                activeBackup = match
+            }
         }
     }
 
@@ -242,6 +246,7 @@ fun main() = application {
                         project = selected,
                         current = current,
                         backups = backups.toList(),
+                        activeBackup = activeBackup,
                         selectedBackup = selectedBackup,
                         onBackup = ::doBackup,
                         onSelectBackup = { selectedBackup = it },
